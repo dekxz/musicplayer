@@ -3,10 +3,13 @@ package com.example.pulse
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
@@ -30,23 +33,82 @@ fun savePlaylists(context: Context, lists: Map<String, List<String>>) {
 }
 
 @Composable
-fun AddDialog(names: List<String>, close: () -> Unit, pick: (String) -> Unit) {
+fun AddDialog(lists: Map<String, List<String>>, song: Song, close: () -> Unit, pick: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Add to playlist") },
+        title = { Text(tr("Add to playlist", "Agregar a lista")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                names.forEach {
-                    Text(it, Modifier.fillMaxWidth().clickable { pick(it) }.padding(vertical = 12.dp))
+                if (lists.isNotEmpty()) Text(tr("Choose a playlist", "Elige una lista"))
+                lists.forEach { (list, keys) ->
+                    val there = song.key in keys
+                    TextButton({ pick(list) }, Modifier.fillMaxWidth(), enabled = !there) {
+                        Text(if (there) "✓ $list" else list, Modifier.fillMaxWidth())
+                    }
                 }
                 OutlinedTextField(name, { name = it }, singleLine = true,
-                    label = { Text("New playlist name") })
+                    label = { Text(tr("Or a new playlist", "O una lista nueva")) })
             }
         },
         confirmButton = {
-            TextButton({ pick(name.trim()) }, enabled = name.isNotBlank()) { Text("Create and add") }
+            TextButton({ pick(name.trim()) }, enabled = name.isNotBlank()) {
+                Text(tr("Create and add", "Crear y agregar"))
+            }
         },
-        dismissButton = { TextButton(close) { Text("Cancel") } }
+        dismissButton = { TextButton(close) { Text(tr("Cancel", "Cancelar")) } }
+    )
+}
+
+@Composable
+fun NameDialog(old: String, taken: Set<String>, close: () -> Unit, done: (String) -> Unit) {
+    var name by remember { mutableStateOf(old) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(tr("Playlist name", "Nombre de la lista")) },
+        text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+        confirmButton = {
+            TextButton({ done(name.trim()) },
+                enabled = name.isNotBlank() && name.trim() !in taken) { Text(tr("Save", "Guardar")) }
+        },
+        dismissButton = { TextButton(close) { Text(tr("Cancel", "Cancelar")) } }
+    )
+}
+
+// Pick several songs or videos at once from inside a playlist.
+@Composable
+fun PickerDialog(songs: List<Song>, close: () -> Unit, done: (List<String>) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var chosen by remember { mutableStateOf(emptyList<String>()) }
+    val shown = songs.filter { "${it.title} ${it.artist}".contains(query.trim(), ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(tr("Add items", "Agregar")) },
+        text = {
+            Column {
+                OutlinedTextField(query, { query = it }, singleLine = true,
+                    label = { Text(tr("Search", "Buscar")) })
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(shown) { song ->
+                        val on = song.key in chosen
+                        Row(Modifier.fillMaxWidth().clickable {
+                            chosen = if (on) chosen - song.key else chosen + song.key
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(on, null, Modifier.padding(12.dp))
+                            Column {
+                                Label(song.title, 14)
+                                Label(song.artist, 12, Muted)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({ done(chosen) }, enabled = chosen.isNotEmpty()) {
+                Text("${tr("Add", "Agregar")} (${chosen.size})")
+            }
+        },
+        dismissButton = { TextButton(close) { Text(tr("Cancel", "Cancelar")) } }
     )
 }

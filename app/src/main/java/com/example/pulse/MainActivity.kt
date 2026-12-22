@@ -44,8 +44,8 @@ fun loadSongs(context: Context): List<Song> {
         "${AudioMedia.IS_MUSIC} != 0", null, null
     )?.use {
         while (it.moveToNext()) result += Song(
-            it.getLong(0), it.getString(1) ?: "Unknown title",
-            it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album",
+            it.getLong(0), it.getString(1) ?: tr("Unknown title", "Título desconocido"),
+            it.getString(2) ?: tr("Unknown artist", "Artista desconocido"), it.getString(3) ?: tr("Unknown album", "Álbum desconocido"),
             false, it.getLong(4)
         )
     }
@@ -54,8 +54,8 @@ fun loadSongs(context: Context): List<Song> {
         null, null, null
     )?.use {
         while (it.moveToNext()) result += Song(
-            it.getLong(0), it.getString(1) ?: "Untitled video",
-            "Video, " + (it.getString(2) ?: "phone"), "Videos", true, it.getLong(3)
+            it.getLong(0), it.getString(1) ?: tr("Untitled video", "Video sin título"),
+            "Video, " + (it.getString(2) ?: tr("phone", "teléfono")), "Videos", true, it.getLong(3)
         )
     }
     return result.sortedByDescending { it.added }
@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
+        loadLanguage(this)
         setContent { PulseTheme { Root() } }
     }
 
@@ -97,7 +98,7 @@ class MainActivity : ComponentActivity() {
                     checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
                 }) ask.launch(permissions)
         }
-        LaunchedEffect(reload) {
+        LaunchedEffect(reload, spanish) {
             if (granted) songs = withContext(Dispatchers.IO) { loadSongs(this@MainActivity) }
         }
         DisposableEffect(Unit) {
