@@ -61,10 +61,11 @@ fun Label(text: String, size: Int = 16, color: Color = Color.White, bold: Boolea
 fun Control(icon: ImageVector, name: String, tint: Color = Color.White, onClick: () -> Unit) =
     IconButton(onClick) { Icon(icon, name, Modifier.size(32.dp), tint) }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(song: Song, active: Boolean, icon: ImageVector, action: String,
-            onAction: () -> Unit, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 8.dp),
+            onAction: () -> Unit, onHold: () -> Unit = {}, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onHold).padding(16.dp, 8.dp),
     verticalAlignment = Alignment.CenterVertically
 ) {
     Art(song, Modifier.size(52.dp))
@@ -217,17 +218,18 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                     Box(Modifier.weight(1f)) { Label("(${selected.size})", 14, Muted) }
                     TextButton({ endSelect() }) { Text(tr("Done", "Listo")) }
                 }
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                    Control(Icons.Default.PlaylistAdd, tr("Add to playlist", "Agregar a lista")) {
-                        if (selected.isNotEmpty()) adding = selected.toList()
-                    }
-                    if (inPlaylist != null) {
-                        Control(Icons.Default.KeyboardArrowUp, tr("Move up", "Subir")) { move(inPlaylist, -1) }
-                        Control(Icons.Default.KeyboardArrowDown, tr("Move down", "Bajar")) { move(inPlaylist, 1) }
-                        Control(Icons.Default.Delete, tr("Remove", "Quitar")) {
-                            change(inPlaylist, lists[inPlaylist].orEmpty().filter { it !in selected })
-                            endSelect()
-                        }
+                Button({ adding = selected.toList() }, Modifier.fillMaxWidth(),
+                    enabled = selected.isNotEmpty()) {
+                    Icon(Icons.Default.PlaylistAdd, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Add to playlist", "Agregar a lista"))
+                }
+                if (inPlaylist != null) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    Control(Icons.Default.KeyboardArrowUp, tr("Move up", "Subir")) { move(inPlaylist, -1) }
+                    Control(Icons.Default.KeyboardArrowDown, tr("Move down", "Bajar")) { move(inPlaylist, 1) }
+                    Control(Icons.Default.Delete, tr("Remove", "Quitar")) {
+                        change(inPlaylist, lists[inPlaylist].orEmpty().filter { it !in selected })
+                        endSelect()
                     }
                 }
             }
@@ -359,7 +361,8 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                     {
                         if (inPlaylist == null) adding = listOf(song.key)
                         else change(inPlaylist, lists[inPlaylist].orEmpty() - song.key)
-                    }
+                    },
+                    onHold = { selecting = true; selected = setOf(song.key) }
                 ) { play(shown, i) }
             }
         }

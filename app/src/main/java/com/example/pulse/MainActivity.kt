@@ -76,13 +76,17 @@ class MainActivity : ComponentActivity() {
         val permissions = when {
             Build.VERSION.SDK_INT >= 34 -> arrayOf(
                 Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO,
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                Manifest.permission.POST_NOTIFICATIONS)
             Build.VERSION.SDK_INT == 33 -> arrayOf(
-                Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO)
+                Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.POST_NOTIFICATIONS)
             else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
+        fun allowed(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+        // Notification permission alone does not give access to any media.
         fun hasAccess() = permissions.any {
-            checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+            it != Manifest.permission.POST_NOTIFICATIONS && allowed(it)
         }
         var granted by remember { mutableStateOf(hasAccess()) }
         var reload by remember { mutableIntStateOf(0) }
@@ -94,9 +98,10 @@ class MainActivity : ComponentActivity() {
 
         // Ask once on launch if either kind of access is missing.
         LaunchedEffect(Unit) {
-            if (permissions.take(2).any {
-                    checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-                }) ask.launch(permissions)
+            val needed = permissions.filter {
+                it != "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+            }
+            if (needed.any { !allowed(it) }) ask.launch(permissions)
         }
         LaunchedEffect(reload, spanish) {
             if (granted) songs = withContext(Dispatchers.IO) { loadSongs(this@MainActivity) }
