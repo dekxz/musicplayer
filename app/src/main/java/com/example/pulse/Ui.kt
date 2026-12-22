@@ -62,15 +62,17 @@ fun Control(icon: ImageVector, name: String, tint: Color = Color.White, onClick:
     IconButton(onClick) { Icon(icon, name, Modifier.size(32.dp), tint) }
 
 @Composable
-fun SongRow(song: Song, active: Boolean, onClick: () -> Unit) = Row(
+fun SongRow(song: Song, active: Boolean, icon: ImageVector, action: String,
+            onAction: () -> Unit, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 8.dp),
     verticalAlignment = Alignment.CenterVertically
 ) {
     Art(song, Modifier.size(52.dp))
-    Column(Modifier.padding(start = 12.dp)) {
+    Column(Modifier.weight(1f).padding(start = 12.dp)) {
         Label(song.title, color = if (active) Accent else Color.White)
         Label(song.artist, 13, Muted)
     }
+    IconButton(onAction) { Icon(icon, action, tint = Muted) }
 }
 
 @Composable
@@ -79,6 +81,21 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
+
+    val context = LocalContext.current
+    var lists by remember { mutableStateOf(loadPlaylists(context)) }
+    var filter by remember { mutableIntStateOf(0) }
+    var open by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf<Song?>(null) }
+    fun update(new: Map<String, List<String>>) { lists = new; savePlaylists(context, new) }
+
+    adding?.let { song ->
+        AddDialog(lists.keys.toList(), { adding = null }) { name ->
+            update(lists + (name to (lists[name].orEmpty() + song.key).distinct()))
+            adding = null
+        }
+    }
+    BackHandler(tab == 2 && open != null) { open = null }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -90,7 +107,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
     }
     // Reading tick makes the values below refresh when the player changes.
     val currentId = tick.let { player?.currentMediaItem?.mediaId }
-    val current = songs.find { it.id.toString() == currentId }
+    val current = songs.find { it.key == currentId }
     val playing = tick.let { player?.isPlaying == true }
 
     fun play(list: List<Song>, index: Int) {
@@ -128,9 +145,19 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
             }
         }
     }) { padding ->
-        val shown = if (tab == 1) songs.filter {
-            "${it.title} ${it.artist} ${it.album}".contains(query.trim(), ignoreCase = true)
-        } else songs
+        val inPlaylist = if (tab == 2 && filter == 2) open else null
+        val shown = when {
+            tab == 1 -> songs.filter {
+                "${it.title} ${it.artist} ${it.album}".contains(query.trim(), ignoreCase = true)
+            }
+            inPlaylist != null -> {
+                val byKey = songs.associateBy { it.key }
+                lists[inPlaylist].orEmpty().mapNotNull { byKey[it] }
+            }
+            tab == 2 && filter == 2 -> emptyList()
+            tab == 2 -> songs.filter { it.isVideo == (filter == 1) }
+            else -> songs
+        }
 
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item {
@@ -142,17 +169,51 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                     placeholder = { Text("Songs, artists or albums") }, singleLine = true
                 )
             }
+            if (tab == 2) item {
+                Row(Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Songs", "Videos", "Playlists").forEachIndexed { i, name ->
+                        FilterChip(filter == i, { filter = i; open = null }, { Text(name) })
+                    }
+                }
+                if (filter == 1 && android.os.Build.VERSION.SDK_INT >= 34) TextButton(askAccess, Modifier.padding(horizontal = 8.dp)) {
+                    Text("Change video access")
+                }
+            }
+            if (tab == 2 && filter == 2) {
+                if (inPlaylist == null) {
+                    if (lists.isEmpty()) item {
+                        Box(Modifier.padding(16.dp)) { Text("Tap + on a song or video to start a playlist.") }
+                    }
+                    items(lists.keys.toList()) { name ->
+                        ListItem({ Text(name) }, Modifier.clickable { open = name },
+                            supportingContent = { Text("Items: ${lists[name].orEmpty().size}") },
+                            leadingContent = { Icon(Icons.Default.QueueMusic, null) })
+                    }
+                } else item {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Control(Icons.Default.ArrowBack, "Back to playlists") { open = null }
+                        Box(Modifier.weight(1f)) { Label(inPlaylist, 20, bold = true) }
+                        Control(Icons.Default.Delete, "Delete playlist") {
+                            update(lists - inPlaylist); open = null
+                        }
+                        Control(Icons.Default.PlayArrow, "Play playlist", Accent) {
+                            if (shown.isNotEmpty()) play(shown, 0)
+                        }
+                    }
+                }
+            }
             if (!granted) item {
-                Button(askAccess, Modifier.padding(16.dp)) { Text("Allow access to music") }
+                Button(askAccess, Modifier.padding(16.dp)) { Text("Allow access to music and videos") }
             } else if (songs.isEmpty()) item {
-                Box(Modifier.padding(16.dp)) { Text("No music found. Add audio files to your phone, then reopen Pulse.") }
+                Box(Modifier.padding(16.dp)) { Text("No music or videos found. Add files to your phone, then reopen Pulse.") }
             }
             if (tab == 0 && songs.isNotEmpty()) item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(songs.distinctBy { it.album }.take(12)) { song ->
+                    items(songs.filter { !it.isVideo }.distinctBy { it.album }.take(12)) { song ->
                         Column(Modifier.width(140.dp).clickable {
-                            play(songs.filter { it.album == song.album }, 0)
+                            play(songs.filter { !it.isVideo && it.album == song.album }, 0)
                         }) {
                             Art(song, Modifier.size(140.dp))
                             Label(song.album, 14, bold = true)
@@ -163,7 +224,14 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                 Box(Modifier.padding(16.dp)) { Label("Recently added", 20, bold = true) }
             }
             itemsIndexed(shown) { i, song ->
-                SongRow(song, song.id == current?.id) { play(shown, i) }
+                SongRow(song, song.key == current?.key,
+                    if (inPlaylist == null) Icons.Default.Add else Icons.Default.Close,
+                    if (inPlaylist == null) "Add to playlist" else "Remove from playlist",
+                    {
+                        if (inPlaylist == null) adding = song
+                        else update(lists + (inPlaylist to (lists[inPlaylist].orEmpty() - song.key)))
+                    }
+                ) { play(shown, i) }
             }
         }
     }

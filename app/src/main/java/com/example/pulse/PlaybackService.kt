@@ -20,6 +20,9 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(audio, true)      // pause for calls etc.
             .setHandleAudioBecomingNoisy(true)    // pause when headphones unplug
             .build()
+        // Audio only: never decode the picture of a video file.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
         session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
             override fun onAddMediaItems(
                 mediaSession: MediaSession,

@@ -3,6 +3,7 @@ package com.example.pulse
 import android.Manifest
 import android.content.*
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -17,11 +18,17 @@ import androidx.media3.session.SessionToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class Song(val id: Long, val title: String, val artist: String, val album: String) {
-    val uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+data class Song(
+    val id: Long, val title: String, val artist: String, val album: String,
+    val isVideo: Boolean, val added: Long
+) {
+    val uri get() = ContentUris.withAppendedId(
+        if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+    val key get() = uri.toString()
 
     fun toItem(): MediaItem = MediaItem.Builder()
-        .setMediaId(id.toString())
+        .setMediaId(key)
         .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).build()
@@ -29,18 +36,29 @@ data class Song(val id: Long, val title: String, val artist: String, val album: 
 }
 
 fun loadSongs(context: Context): List<Song> {
-    val m = MediaStore.Audio.Media
-    val columns = arrayOf(m._ID, m.TITLE, m.ARTIST, m.ALBUM)
     val result = mutableListOf<Song>()
+    val a = MediaStore.Audio.Media
     context.contentResolver.query(
-        m.EXTERNAL_CONTENT_URI, columns, "${m.IS_MUSIC} != 0", null, "${m.DATE_ADDED} DESC"
+        a.EXTERNAL_CONTENT_URI, arrayOf(a._ID, a.TITLE, a.ARTIST, a.ALBUM, a.DATE_ADDED),
+        "${a.IS_MUSIC} != 0", null, null
     )?.use {
         while (it.moveToNext()) result += Song(
             it.getLong(0), it.getString(1) ?: "Unknown title",
-            it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album"
+            it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album",
+            false, it.getLong(4)
         )
     }
-    return result
+    val v = MediaStore.Video.Media
+    context.contentResolver.query(
+        v.EXTERNAL_CONTENT_URI, arrayOf(v._ID, v.TITLE, v.BUCKET_DISPLAY_NAME, v.DATE_ADDED),
+        null, null, null
+    )?.use {
+        while (it.moveToNext()) result += Song(
+            it.getLong(0), it.getString(1) ?: "Untitled video",
+            "Video, " + (it.getString(2) ?: "phone"), "Videos", true, it.getLong(3)
+        )
+    }
+    return result.sortedByDescending { it.added }
 }
 
 class MainActivity : ComponentActivity() {
@@ -53,19 +71,34 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Root() {
-        val permission = Manifest.permission.READ_MEDIA_AUDIO
-        var granted by remember {
-            mutableStateOf(checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED)
+        // Android 12 has one storage permission; 13+ splits it by media type.
+        val permissions = when {
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(
+                Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            Build.VERSION.SDK_INT == 33 -> arrayOf(
+                Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO)
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
-        val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            granted = it
+        fun hasAccess() = permissions.any {
+            checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
         }
+        var granted by remember { mutableStateOf(hasAccess()) }
+        var reload by remember { mutableIntStateOf(0) }
+        val ask = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { granted = hasAccess(); reload++ }
         var songs by remember { mutableStateOf(emptyList<Song>()) }
         var player by remember { mutableStateOf<MediaController?>(null) }
 
-        LaunchedEffect(granted) {
+        // Ask once on launch if either kind of access is missing.
+        LaunchedEffect(Unit) {
+            if (permissions.take(2).any {
+                    checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                }) ask.launch(permissions)
+        }
+        LaunchedEffect(reload) {
             if (granted) songs = withContext(Dispatchers.IO) { loadSongs(this@MainActivity) }
-            else ask.launch(permission)
         }
         DisposableEffect(Unit) {
             val token = SessionToken(this@MainActivity,
@@ -74,6 +107,6 @@ class MainActivity : ComponentActivity() {
             future.addListener({ if (!future.isCancelled) player = future.get() }, mainExecutor)
             onDispose { MediaController.releaseFuture(future) }
         }
-        PulseApp(songs, player, granted) { ask.launch(permission) }
+        PulseApp(songs, player, granted) { ask.launch(permissions) }
     }
 }
