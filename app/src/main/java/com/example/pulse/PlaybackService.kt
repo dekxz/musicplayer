@@ -1,5 +1,10 @@
 package com.example.pulse
 
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -23,6 +28,7 @@ class PlaybackService : MediaSessionService() {
         // Audio only: never decode the picture of a video file.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+        pause = { player.pause() }
         session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
             override fun onAddMediaItems(
                 mediaSession: MediaSession,
@@ -36,7 +42,24 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
+    // Sleep timer: lives here so it still works when the screen is closed.
+    companion object {
+        var sleepMinutes by mutableIntStateOf(0)
+            private set
+        private var pause: () -> Unit = {}
+        private val handler = Handler(Looper.getMainLooper())
+        private val timer = Runnable { pause(); sleepMinutes = 0 }
+
+        fun sleep(minutes: Int) {
+            handler.removeCallbacks(timer)
+            sleepMinutes = minutes
+            if (minutes > 0) handler.postDelayed(timer, minutes * 60_000L)
+        }
+    }
+
     override fun onDestroy() {
+        sleep(0)
+        pause = {}
         session?.run { player.release(); release() }
         session = null
         super.onDestroy()

@@ -15,6 +15,10 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
+const val FAVORITES = "★ Favorites"
+
+fun shownName(name: String) = if (name == FAVORITES) tr(FAVORITES, "★ Favoritos") else name
+
 // Playlists are saved on the phone as: name -> list of media addresses.
 fun loadPlaylists(context: Context): Map<String, List<String>> {
     val json = JSONObject(
@@ -33,7 +37,7 @@ fun savePlaylists(context: Context, lists: Map<String, List<String>>) {
 }
 
 @Composable
-fun AddDialog(lists: Map<String, List<String>>, song: Song, close: () -> Unit, pick: (String) -> Unit) {
+fun AddDialog(lists: Map<String, List<String>>, added: List<String>, close: () -> Unit, pick: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = close,
@@ -42,9 +46,9 @@ fun AddDialog(lists: Map<String, List<String>>, song: Song, close: () -> Unit, p
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (lists.isNotEmpty()) Text(tr("Choose a playlist", "Elige una lista"))
                 lists.forEach { (list, keys) ->
-                    val there = song.key in keys
+                    val there = keys.containsAll(added)
                     TextButton({ pick(list) }, Modifier.fillMaxWidth(), enabled = !there) {
-                        Text(if (there) "✓ $list" else list, Modifier.fillMaxWidth())
+                        Text(if (there) "✓ ${shownName(list)}" else shownName(list), Modifier.fillMaxWidth())
                     }
                 }
                 OutlinedTextField(name, { name = it }, singleLine = true,
@@ -88,6 +92,13 @@ fun PickerDialog(songs: List<Song>, close: () -> Unit, done: (List<String>) -> U
             Column {
                 OutlinedTextField(query, { query = it }, singleLine = true,
                     label = { Text(tr("Search", "Buscar")) })
+                val all = shown.isNotEmpty() && shown.all { it.key in chosen }
+                TextButton({
+                    val keys = shown.map { it.key }
+                    chosen = if (all) chosen - keys.toSet() else (chosen + keys).distinct()
+                }) {
+                    Text(if (all) tr("Clear all", "Quitar todo") else tr("Select all", "Seleccionar todo"))
+                }
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(shown) { song ->
                         val on = song.key in chosen

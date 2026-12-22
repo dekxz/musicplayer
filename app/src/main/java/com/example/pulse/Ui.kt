@@ -86,13 +86,20 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
     var lists by remember { mutableStateOf(loadPlaylists(context)) }
     var filter by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<String?>(null) }
-    var adding by remember { mutableStateOf<Song?>(null) }
+    var adding by remember { mutableStateOf<List<String>?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    fun endSelect() { selecting = false; selected = emptySet() }
+    fun mark(key: String) { selected = if (key in selected) selected - key else selected + key }
+    LaunchedEffect(tab, filter, open) { endSelect() }
     fun update(new: Map<String, List<String>>) { lists = new; savePlaylists(context, new) }
 
     var picking by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<String?>(null) }  // "" = new, else rename
     var deleting by remember { mutableStateOf<String?>(null) }
     BackHandler(tab == 2 && open != null) { open = null }
+
+    BackHandler(selecting) { endSelect() }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -126,10 +133,11 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
         update(lists + (name to keys))
     }
 
-    adding?.let { song ->
-        AddDialog(lists, song, { adding = null }) { name ->
-            change(name, (lists[name].orEmpty() + song.key).distinct())
+    adding?.let { keys ->
+        AddDialog(lists, keys, { adding = null }) { name ->
+            change(name, (lists[name].orEmpty() + keys).distinct())
             adding = null
+            endSelect()
         }
     }
     open?.let { name ->
@@ -152,7 +160,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text(tr("Delete playlist?", "¿Eliminar la lista?")) },
-            text = { Text(name) },
+            text = { Text(shownName(name)) },
             confirmButton = {
                 TextButton({ update(lists - name); open = null; deleting = null }) {
                     Text(tr("Delete", "Eliminar"))
@@ -164,12 +172,65 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
 
     if (expanded && current != null && player != null) {
         BackHandler { expanded = false }
-        NowPlaying(current, player, tick, playing, ::toggle, { adding = current }) { expanded = false }
+        NowPlaying(current, player, tick, playing, ::toggle, { adding = listOf(current.key) },
+            current.key in lists[FAVORITES].orEmpty(), {
+                val favorites = lists[FAVORITES].orEmpty()
+                change(FAVORITES,
+                    if (current.key in favorites) favorites - current.key else favorites + current.key)
+            }) { expanded = false }
         return
+    }
+
+    val inPlaylist = if (tab == 2 && filter == 2) open else null
+    val shown = when {
+        tab == 1 -> songs.filter {
+            "${it.title} ${it.artist} ${it.album}".contains(query.trim(), ignoreCase = true)
+        }
+        inPlaylist != null -> {
+            val byKey = songs.associateBy { it.key }
+            lists[inPlaylist].orEmpty().mapNotNull { byKey[it] }
+        }
+        tab == 2 && filter == 2 -> emptyList()
+        tab == 2 -> songs.filter { it.isVideo == (filter == 1) }
+        else -> songs
+    }
+
+    // Moves the selected items one place up (-1) or down (1) in a playlist.
+    fun move(name: String, step: Int) {
+        val keys = lists[name].orEmpty().toMutableList()
+        val picked = keys.indices.filter { keys[it] in selected }
+        (if (step < 0) picked else picked.reversed()).forEach { i ->
+            val j = i + step
+            if (j in keys.indices && keys[j] !in selected) keys[i] = keys[j].also { keys[j] = keys[i] }
+        }
+        change(name, keys)
     }
 
     Scaffold(bottomBar = {
         Column {
+            if (selecting) Column(Modifier.background(Raised).padding(horizontal = 8.dp)) {
+                val all = shown.isNotEmpty() && shown.all { it.key in selected }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ selected = if (all) emptySet() else shown.map { it.key }.toSet() }) {
+                        Text(if (all) tr("Clear all", "Quitar todo") else tr("Select all", "Seleccionar todo"))
+                    }
+                    Box(Modifier.weight(1f)) { Label("(${selected.size})", 14, Muted) }
+                    TextButton({ endSelect() }) { Text(tr("Done", "Listo")) }
+                }
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    Control(Icons.Default.PlaylistAdd, tr("Add to playlist", "Agregar a lista")) {
+                        if (selected.isNotEmpty()) adding = selected.toList()
+                    }
+                    if (inPlaylist != null) {
+                        Control(Icons.Default.KeyboardArrowUp, tr("Move up", "Subir")) { move(inPlaylist, -1) }
+                        Control(Icons.Default.KeyboardArrowDown, tr("Move down", "Bajar")) { move(inPlaylist, 1) }
+                        Control(Icons.Default.Delete, tr("Remove", "Quitar")) {
+                            change(inPlaylist, lists[inPlaylist].orEmpty().filter { it !in selected })
+                            endSelect()
+                        }
+                    }
+                }
+            }
             if (current != null) Row(
                 Modifier.padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF17463F))
                     .clickable { expanded = true }.padding(8.dp),
@@ -192,20 +253,6 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
             }
         }
     }) { padding ->
-        val inPlaylist = if (tab == 2 && filter == 2) open else null
-        val shown = when {
-            tab == 1 -> songs.filter {
-                "${it.title} ${it.artist} ${it.album}".contains(query.trim(), ignoreCase = true)
-            }
-            inPlaylist != null -> {
-                val byKey = songs.associateBy { it.key }
-                lists[inPlaylist].orEmpty().mapNotNull { byKey[it] }
-            }
-            tab == 2 && filter == 2 -> emptyList()
-            tab == 2 -> songs.filter { it.isVideo == (filter == 1) }
-            else -> songs
-        }
-
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item {
                 Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,7 +288,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                         }
                     }
                     items(lists.keys.toList()) { name ->
-                        ListItem({ Text(name) }, Modifier.clickable { open = name },
+                        ListItem({ Text(shownName(name)) }, Modifier.clickable { open = name },
                             supportingContent = {
                                 Text("${tr("Items", "Elementos")}: ${lists[name].orEmpty().size}")
                             },
@@ -251,8 +298,8 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                     Column(Modifier.padding(horizontal = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Control(Icons.Default.ArrowBack, tr("Back", "Atrás")) { open = null }
-                            Box(Modifier.weight(1f)) { Label(inPlaylist, 20, bold = true) }
-                            Control(Icons.Default.Edit, tr("Rename", "Cambiar nombre")) { naming = inPlaylist }
+                            Box(Modifier.weight(1f)) { Label(shownName(inPlaylist), 20, bold = true) }
+                            if (inPlaylist != FAVORITES) Control(Icons.Default.Edit, tr("Rename", "Cambiar nombre")) { naming = inPlaylist }
                             Control(Icons.Default.Delete, tr("Delete", "Eliminar")) { deleting = inPlaylist }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -296,12 +343,21 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                 }
                 Box(Modifier.padding(16.dp)) { Label(tr("Recently added", "Agregado recientemente"), 20, bold = true) }
             }
+            if (tab != 0 && !selecting && shown.isNotEmpty()) item {
+                TextButton({ selecting = true }, Modifier.padding(horizontal = 8.dp)) {
+                    Text(tr("Select", "Seleccionar"))
+                }
+            }
             itemsIndexed(shown) { i, song ->
+                if (selecting) SongRow(song, song.key in selected,
+                    if (song.key in selected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                    tr("Select", "Seleccionar"), { mark(song.key) }) { mark(song.key) }
+                else
                 SongRow(song, song.key == current?.key,
                     if (inPlaylist == null) Icons.Default.Add else Icons.Default.Close,
                     if (inPlaylist == null) tr("Add to playlist", "Agregar a lista") else tr("Remove from playlist", "Quitar de la lista"),
                     {
-                        if (inPlaylist == null) adding = song
+                        if (inPlaylist == null) adding = listOf(song.key)
                         else change(inPlaylist, lists[inPlaylist].orEmpty() - song.key)
                     }
                 ) { play(shown, i) }
@@ -312,7 +368,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
 
 @Composable
 fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
-               toggle: () -> Unit, add: () -> Unit, close: () -> Unit) {
+               toggle: () -> Unit, add: () -> Unit, liked: Boolean, like: () -> Unit, close: () -> Unit) {
     var position by remember { mutableLongStateOf(0L) }
     var drag by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(player, song.id) {
@@ -335,8 +391,14 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
             Art(song, Modifier.aspectRatio(1f))
         }
-        Label(song.title, 22, bold = true)
-        Label(song.artist, 16, Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Label(song.title, 22, bold = true)
+                Label(song.artist, 16, Muted)
+            }
+            Control(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                tr("Favorite", "Favorito"), if (liked) Accent else Color.White, like)
+        }
         Slider(
             value = drag ?: (position.toFloat() / duration).coerceIn(0f, 1f),
             onValueChange = { drag = it },
@@ -364,6 +426,13 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
                 if (repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                 tr("Repeat", "Repetir"), if (repeat == Player.REPEAT_MODE_OFF) Color.White else Accent
             ) { player.repeatMode = (repeat + 2) % 3 }  // off -> all -> one
+        }
+        val minutes = PlaybackService.sleepMinutes
+        TextButton({
+            PlaybackService.sleep(when (minutes) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 })
+        }, Modifier.align(Alignment.CenterHorizontally)) {
+            Text(tr("Sleep timer: ", "Temporizador: ") +
+                if (minutes == 0) tr("off", "apagado") else "$minutes min")
         }
     }
 }
