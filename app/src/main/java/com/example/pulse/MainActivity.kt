@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.MediaStore.Audio.Media as AudioMedia
+import android.provider.MediaStore.Video.Media as VideoMedia
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.*
@@ -37,10 +39,9 @@ data class Song(
 
 fun loadSongs(context: Context): List<Song> {
     val result = mutableListOf<Song>()
-    val a = MediaStore.Audio.Media
     context.contentResolver.query(
-        a.EXTERNAL_CONTENT_URI, arrayOf(a._ID, a.TITLE, a.ARTIST, a.ALBUM, a.DATE_ADDED),
-        "${a.IS_MUSIC} != 0", null, null
+        AudioMedia.EXTERNAL_CONTENT_URI, arrayOf(AudioMedia._ID, AudioMedia.TITLE, AudioMedia.ARTIST, AudioMedia.ALBUM, AudioMedia.DATE_ADDED),
+        "${AudioMedia.IS_MUSIC} != 0", null, null
     )?.use {
         while (it.moveToNext()) result += Song(
             it.getLong(0), it.getString(1) ?: "Unknown title",
@@ -48,9 +49,8 @@ fun loadSongs(context: Context): List<Song> {
             false, it.getLong(4)
         )
     }
-    val v = MediaStore.Video.Media
     context.contentResolver.query(
-        v.EXTERNAL_CONTENT_URI, arrayOf(v._ID, v.TITLE, v.BUCKET_DISPLAY_NAME, v.DATE_ADDED),
+        VideoMedia.EXTERNAL_CONTENT_URI, arrayOf(VideoMedia._ID, VideoMedia.TITLE, VideoMedia.BUCKET_DISPLAY_NAME, VideoMedia.DATE_ADDED),
         null, null, null
     )?.use {
         while (it.moveToNext()) result += Song(
