@@ -3,19 +3,15 @@ package com.example.pulse
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Bitmap
-import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import java.io.ByteArrayOutputStream
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.CommandButton
 import androidx.media3.session.SessionCommand
@@ -31,14 +27,6 @@ import com.google.common.util.concurrent.Futures
 /** Keeps music playing in the background, with notification and lock screen controls. */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
-
-    // A tiny plain black picture.
-    private val blackArt by lazy {
-        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(Color.BLACK)
-        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            .toByteArray()
-    }
 
     override fun onCreate() {
         super.onCreate()
@@ -63,11 +51,7 @@ class PlaybackService : MediaSessionService() {
                 controller: MediaSession.ControllerInfo,
                 mediaItems: MutableList<MediaItem>
             ) = Futures.immediateFuture(mediaItems.map {
-                it.buildUpon().setUri(it.requestMetadata.mediaUri)
-                    // Android colours the notification player from the artwork.
-                    .setMediaMetadata(it.mediaMetadata.buildUpon()
-                        .setArtworkData(blackArt, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build())
-                    .build()
+                it.buildUpon().setUri(it.requestMetadata.mediaUri).build()
             }.toMutableList())
 
             // Allow the extra notification buttons.
