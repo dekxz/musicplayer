@@ -304,7 +304,12 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                 if (tab == 1) OutlinedTextField(
                     query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     placeholder = { Text(tr("Songs, artists or albums", "Canciones, artistas o álbumes")) }, singleLine = true, shape = CircleShape,
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) }
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton({ query = "" }) {
+                            Icon(Icons.Rounded.Close, tr("Clear search", "Borrar búsqueda"))
+                        }
+                    }
                 )
             }
             if (tab == 2) item {
