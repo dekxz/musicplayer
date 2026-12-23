@@ -5,12 +5,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
@@ -123,3 +128,76 @@ fun PickerDialog(songs: List<Song>, close: () -> Unit, done: (List<String>) -> U
         dismissButton = { TextButton(close) { Text(tr("Cancel", "Cancelar")) } }
     )
 }
+
+// What is playing now. Tap a row to jump to it.
+@Composable
+fun QueueDialog(
+    name: String?, queue: List<Song?>, current: Int,
+    close: () -> Unit, jump: (Int) -> Unit, move: (Int, Int) -> Unit, remove: (Int) -> Unit,
+    openPlaylist: () -> Unit
+) {
+    val state = rememberLazyListState(current.coerceAtLeast(0))
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(name?.let { shownName(it) } ?: tr("Current queue", "Cola actual")) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp), state) {
+                itemsIndexed(queue) { i, song ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { jump(i) }.padding(vertical = 8.dp)) {
+                            Label(song?.title ?: tr("Unknown title", "Título desconocido"), 15,
+                                if (i == current) Accent else Color.White)
+                            Label(song?.artist ?: "", 12, Muted)
+                        }
+                        IconButton({ move(i, i - 1) }, Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.KeyboardArrowUp, tr("Move up", "Subir"))
+                        }
+                        IconButton({ move(i, i + 1) }, Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, tr("Move down", "Bajar"))
+                        }
+                        IconButton({ remove(i) }, Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.Close, tr("Remove", "Quitar"))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (name != null) TextButton(openPlaylist) { Text(tr("Open playlist", "Abrir lista")) }
+        },
+        dismissButton = { TextButton(close) { Text(tr("Close", "Cerrar")) } }
+    )
+}
+
+fun loadRecents(context: Context): List<String> =
+    context.getSharedPreferences("pulse", 0).getString("recents", "")!!
+        .split("\n").filter { it.isNotEmpty() }
+
+fun saveRecents(context: Context, keys: List<String>) {
+    context.getSharedPreferences("pulse", 0).edit()
+        .putString("recents", keys.joinToString("\n")).apply()
+}
+
+// The menu behind the three dots on each row.
+@Composable
+fun SongMenu(
+    song: Song, close: () -> Unit, next: () -> Unit, queue: () -> Unit,
+    add: () -> Unit, remove: (() -> Unit)?
+) = AlertDialog(
+    onDismissRequest = close,
+    title = { Label(song.title, 18) },
+    text = {
+        Column {
+            val options = listOfNotNull(
+                tr("Play next", "Reproducir después") to next,
+                tr("Add to queue", "Agregar a la cola") to queue,
+                tr("Add to playlist", "Agregar a lista") to add,
+                remove?.let { tr("Remove from playlist", "Quitar de la lista") to it }
+            )
+            options.forEach { (label, action) ->
+                TextButton(action, Modifier.fillMaxWidth()) { Text(label, Modifier.fillMaxWidth()) }
+            }
+        }
+    },
+    confirmButton = { TextButton(close) { Text(tr("Close", "Cerrar")) } }
+)
