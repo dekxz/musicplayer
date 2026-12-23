@@ -223,7 +223,9 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
             { enqueue(listOf(song.key), true); menu = null },
             { enqueue(listOf(song.key), false); menu = null },
             { adding = listOf(song.key); menu = null },
-            list?.let { name -> { change(name, lists[name].orEmpty() - song.key); menu = null } })
+            list?.let { name -> { change(name, lists[name].orEmpty() - song.key); menu = null } },
+            { share(context, listOf(song)); menu = null },
+            if (song.isVideo) ({ shareToWhatsApp(context, song); menu = null }) else null)
     }
 
     if (showQueue && player != null) {
@@ -309,6 +311,12 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                         enabled = selected.isNotEmpty()) { Text(tr("Play next", "Reproducir después")) }
                     TextButton({ enqueue(selected.toList(), false); endSelect() },
                         enabled = selected.isNotEmpty()) { Text(tr("Add to queue", "Agregar a la cola")) }
+                }
+                TextButton({ share(context, songs.filter { it.key in selected }) },
+                    Modifier.fillMaxWidth(), enabled = selected.isNotEmpty()) {
+                    Icon(Icons.Rounded.Share, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Share", "Compartir"))
                 }
                 if (inPlaylist != null) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                     Control(Icons.Rounded.KeyboardArrowUp, tr("Move up", "Subir")) { move(inPlaylist, -1) }
@@ -504,6 +512,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
 @Composable
 fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
                toggle: () -> Unit, showList: () -> Unit, add: () -> Unit, liked: Boolean, like: () -> Unit, close: () -> Unit) {
+    val context = LocalContext.current
     var full by remember { mutableStateOf(false) }
     if (full && song.isVideo) {
         FullVideo(player, playing) { full = false }
@@ -527,6 +536,7 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Control(Icons.Rounded.KeyboardArrowDown, tr("Close player", "Cerrar"), onClick = close)
             Row {
+                Control(Icons.Rounded.Share, tr("Share", "Compartir")) { share(context, listOf(song)) }
                 Control(Icons.Rounded.QueueMusic, tr("Current playlist", "Lista actual"), onClick = showList)
                 Control(Icons.Rounded.PlaylistAdd, tr("Add to playlist", "Agregar a lista"), onClick = add)
             }
