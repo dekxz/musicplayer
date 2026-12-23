@@ -98,6 +98,15 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
 
     val context = LocalContext.current
     var lists by remember { mutableStateOf(loadPlaylists(context)) }
+    DisposableEffect(Unit) {
+        val prefs = context.getSharedPreferences("pulse", 0)
+        val watcher = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "playlists") lists = loadPlaylists(context)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(watcher)
+        lists = loadPlaylists(context)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(watcher) }
+    }
     var filter by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf<List<String>?>(null) }
@@ -518,7 +527,7 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            Art(song, Modifier.aspectRatio(1f).shadow(28.dp, RoundedCornerShape(12.dp)))
+            CoverOrWave(song, player)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
