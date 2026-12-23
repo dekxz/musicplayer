@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.json.JSONArray
 import org.json.JSONObject
@@ -191,7 +192,7 @@ fun PickerDialog(songs: List<Song>, close: () -> Unit, done: (List<String>) -> U
     )
 }
 
-// What is playing now. Tap a row to jump to it.
+// What is playing now, full screen with the same rows as a playlist. Tap a row to jump to it.
 @Composable
 fun QueueDialog(
     name: String?, queue: List<Song?>, current: Int,
@@ -199,36 +200,48 @@ fun QueueDialog(
     openPlaylist: () -> Unit
 ) {
     val state = rememberLazyListState(current.coerceAtLeast(0))
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(name?.let { shownName(it) } ?: tr("Current queue", "Cola actual")) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp), state) {
-                itemsIndexed(queue) { i, song ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clickable { jump(i) }.padding(vertical = 8.dp)) {
-                            Label(song?.title ?: tr("Unknown title", "Título desconocido"), 15,
-                                if (i == current) Accent else Color.White)
-                            Label(song?.artist ?: "", 12, Muted)
-                        }
-                        IconButton({ move(i, i - 1) }, Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.KeyboardArrowUp, tr("Move up", "Subir"))
-                        }
-                        IconButton({ move(i, i + 1) }, Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, tr("Move down", "Bajar"))
-                        }
-                        IconButton({ remove(i) }, Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Close, tr("Remove", "Quitar"))
+    var menuAt by remember { mutableStateOf<Int?>(null) }
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column {
+                Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(close) { Icon(Icons.Rounded.ArrowBack, tr("Close", "Cerrar")) }
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Label(name?.let { shownName(it) } ?: tr("Current queue", "Cola actual"), 20)
+                        Label("${current + 1} / ${queue.size}", 13, Muted)
+                    }
+                    if (name != null) TextButton(openPlaylist) { Text(tr("Open playlist", "Abrir lista")) }
+                }
+                LazyColumn(Modifier.weight(1f), state) {
+                    itemsIndexed(queue) { i, song ->
+                        Box {
+                            if (song != null) SongRow(song, i == current, Icons.Rounded.MoreVert,
+                                tr("Options", "Opciones"), { menuAt = i }, { menuAt = i }) { jump(i) }
+                            else Row(Modifier.fillMaxWidth().clickable { jump(i) }.padding(start = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { Label(tr("Unknown title", "Título desconocido")) }
+                                IconButton({ menuAt = i }) {
+                                    Icon(Icons.Rounded.MoreVert, tr("Options", "Opciones"), tint = Muted)
+                                }
+                            }
+                            // Anchored on the right, next to the three dots.
+                            Box(Modifier.align(Alignment.CenterEnd)) {
+                                DropdownMenu(menuAt == i, { menuAt = null }) {
+                                    if (i > 0) DropdownMenuItem({ Text(tr("Move up", "Subir")) },
+                                        { menuAt = null; move(i, i - 1) })
+                                    if (i < queue.lastIndex) DropdownMenuItem({ Text(tr("Move down", "Bajar")) },
+                                        { menuAt = null; move(i, i + 1) })
+                                    DropdownMenuItem({ Text(tr("Remove from queue", "Quitar de la cola")) },
+                                        { menuAt = null; remove(i) })
+                                }
+                            }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            if (name != null) TextButton(openPlaylist) { Text(tr("Open playlist", "Abrir lista")) }
-        },
-        dismissButton = { TextButton(close) { Text(tr("Close", "Cerrar")) } }
-    )
+        }
+    }
 }
 
 fun loadRecents(context: Context): List<String> =
