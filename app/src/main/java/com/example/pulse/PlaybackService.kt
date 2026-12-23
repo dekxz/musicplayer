@@ -34,7 +34,8 @@ class PlaybackService : MediaSessionService() {
 
     private val darkArt by lazy {
         val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(Color.rgb(18, 18, 18))
+        // Faint warm tint: pure grey makes some system players fall back to blue.
+        bitmap.eraseColor(Color.rgb(28, 19, 15))
         ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             .toByteArray()
     }
