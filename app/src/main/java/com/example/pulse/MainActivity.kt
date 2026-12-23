@@ -22,7 +22,9 @@ import kotlinx.coroutines.withContext
 
 data class Song(
     val id: Long, val title: String, val artist: String, val album: String,
-    val isVideo: Boolean, val added: Long
+    val isVideo: Boolean, val added: Long,
+    // Where the file sits on the phone, for picking by folder.
+    val volume: String = "", val path: String = "", val fileName: String = ""
 ) {
     val uri get() = ContentUris.withAppendedId(
         if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -40,22 +42,25 @@ data class Song(
 fun loadSongs(context: Context): List<Song> {
     val result = mutableListOf<Song>()
     context.contentResolver.query(
-        AudioMedia.EXTERNAL_CONTENT_URI, arrayOf(AudioMedia._ID, AudioMedia.TITLE, AudioMedia.ARTIST, AudioMedia.ALBUM, AudioMedia.DATE_ADDED),
+        AudioMedia.EXTERNAL_CONTENT_URI, arrayOf(AudioMedia._ID, AudioMedia.TITLE, AudioMedia.ARTIST, AudioMedia.ALBUM, AudioMedia.DATE_ADDED,
+            AudioMedia.VOLUME_NAME, AudioMedia.RELATIVE_PATH, AudioMedia.DISPLAY_NAME),
         "${AudioMedia.IS_MUSIC} != 0", null, null
     )?.use {
         while (it.moveToNext()) result += Song(
             it.getLong(0), it.getString(1) ?: tr("Unknown title", "Título desconocido"),
             it.getString(2) ?: tr("Unknown artist", "Artista desconocido"), it.getString(3) ?: tr("Unknown album", "Álbum desconocido"),
-            false, it.getLong(4)
+            false, it.getLong(4), it.getString(5) ?: "", it.getString(6) ?: "", it.getString(7) ?: ""
         )
     }
     context.contentResolver.query(
-        VideoMedia.EXTERNAL_CONTENT_URI, arrayOf(VideoMedia._ID, VideoMedia.TITLE, VideoMedia.BUCKET_DISPLAY_NAME, VideoMedia.DATE_ADDED),
+        VideoMedia.EXTERNAL_CONTENT_URI, arrayOf(VideoMedia._ID, VideoMedia.TITLE, VideoMedia.BUCKET_DISPLAY_NAME, VideoMedia.DATE_ADDED,
+            VideoMedia.VOLUME_NAME, VideoMedia.RELATIVE_PATH, VideoMedia.DISPLAY_NAME),
         null, null, null
     )?.use {
         while (it.moveToNext()) result += Song(
             it.getLong(0), it.getString(1) ?: tr("Untitled video", "Video sin título"),
-            "Video, " + (it.getString(2) ?: tr("phone", "teléfono")), "Videos", true, it.getLong(3)
+            "Video, " + (it.getString(2) ?: tr("phone", "teléfono")), "Videos", true, it.getLong(3),
+            it.getString(4) ?: "", it.getString(5) ?: "", it.getString(6) ?: ""
         )
     }
     val titles = loadTitles(context)

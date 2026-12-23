@@ -469,7 +469,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Button({ picking = true }, Modifier.padding(start = 8.dp)) {
-                                Text(tr("Add items", "Agregar"))
+                                Text(tr("Add from folders", "Agregar de carpetas"))
                             }
                             Spacer(Modifier.weight(1f))
                             Control(Icons.Rounded.Shuffle, tr("Shuffle play", "Reproducir al azar")) {

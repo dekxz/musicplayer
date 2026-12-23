@@ -16,7 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -84,36 +86,95 @@ fun NameDialog(old: String, taken: Set<String>, close: () -> Unit, done: (String
     )
 }
 
-// Pick several songs or videos at once from inside a playlist.
+// One folder on the phone or SD card. Subfolders are listed on their own.
+private data class Folder(val name: String, val where: String, val files: List<Song>)
+
+private fun foldersOf(songs: List<Song>): List<Folder> =
+    songs.groupBy { it.volume to it.path }.map { (place, files) ->
+        val (volume, path) = place
+        val clean = path.trim('/')
+        val card = if (volume == "external_primary") "" else tr("SD card", "Tarjeta SD")
+        Folder(
+            clean.substringAfterLast('/').ifEmpty { card.ifEmpty { tr("Main storage", "Almacenamiento principal") } },
+            listOf(card, clean.substringBeforeLast('/', "")).filter { it.isNotEmpty() }.joinToString(" · "),
+            files.sortedBy { it.fileName.lowercase() }
+        )
+    }.sortedWith(compareBy({ it.name.lowercase() }, { it.where.lowercase() }))
+
+// Pick whole folders or single files, from as many folders as you like, then add them together.
 @Composable
 fun PickerDialog(songs: List<Song>, close: () -> Unit, done: (List<String>) -> Unit) {
     var query by remember { mutableStateOf("") }
-    var chosen by remember { mutableStateOf(emptyList<String>()) }
-    val shown = songs.filter { "${it.title} ${it.artist}".contains(query.trim(), ignoreCase = true) }
+    var chosen by remember { mutableStateOf(emptyList<String>()) }  // kept in the order picked
+    var opened by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val folders = remember(songs, spanish) { foldersOf(songs) }
+    val folder = folders.find { it.files.first().let { s -> s.volume to s.path } == opened }
+    val text = query.trim()
+    // At the top level, searching looks through every folder.
+    val files = (folder?.files ?: if (text.isEmpty()) emptyList() else folders.flatMap { it.files })
+        .filter { "${it.title} ${it.artist} ${it.fileName}".contains(text, ignoreCase = true) }
+    fun back() { opened = null; query = "" }
+    fun setAll(keys: List<String>, on: Boolean) {
+        chosen = if (on) (chosen + keys).distinct() else chosen - keys.toSet()
+    }
     AlertDialog(
-        onDismissRequest = close,
-        title = { Text(tr("Add items", "Agregar")) },
+        // The back button leaves the folder first. Tapping outside does not throw away your picks.
+        onDismissRequest = { if (folder != null) back() else close() },
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = {
+            if (folder == null) Text(tr("Add from folders", "Agregar de carpetas"))
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ back() }) { Icon(Icons.Rounded.ArrowBack, tr("Back", "Atrás")) }
+                Label(folder.name, 20)
+            }
+        },
         text = {
             Column {
                 OutlinedTextField(query, { query = it }, singleLine = true,
                     label = { Text(tr("Search", "Buscar")) })
-                val all = shown.isNotEmpty() && shown.all { it.key in chosen }
-                TextButton({
-                    val keys = shown.map { it.key }
-                    chosen = if (all) chosen - keys.toSet() else (chosen + keys).distinct()
-                }) {
-                    Text(if (all) tr("Clear all", "Quitar todo") else tr("Select all", "Seleccionar todo"))
+                if (files.isNotEmpty()) {
+                    val all = files.all { it.key in chosen }
+                    TextButton({ setAll(files.map { it.key }, !all) }) {
+                        Text(if (all) tr("Clear all", "Quitar todo") else tr("Select all", "Seleccionar todo"))
+                    }
                 }
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(shown) { song ->
-                        val on = song.key in chosen
-                        Row(Modifier.fillMaxWidth().clickable {
-                            chosen = if (on) chosen - song.key else chosen + song.key
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(on, null, Modifier.padding(12.dp))
-                            Column {
-                                Label(song.title, 14)
-                                Label(song.artist, 12, Muted)
+                // A new list for each folder, so each one starts at the top.
+                key(opened) {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        if (folder == null && text.isEmpty()) items(folders) { item ->
+                            val keys = item.files.map { it.key }
+                            val count = keys.count { it in chosen }
+                            val videos = item.files.count { it.isVideo }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TriStateCheckbox(
+                                    when (count) {
+                                        0 -> ToggleableState.Off
+                                        keys.size -> ToggleableState.On
+                                        else -> ToggleableState.Indeterminate
+                                    },
+                                    { setAll(keys, count < keys.size) }
+                                )
+                                Column(Modifier.weight(1f).clickable {
+                                    opened = item.files.first().let { it.volume to it.path }
+                                }.padding(8.dp)) {
+                                    Label(item.name, 15)
+                                    Label(listOfNotNull(
+                                        (keys.size - videos).takeIf { it > 0 }?.let { "$it audio" },
+                                        videos.takeIf { it > 0 }?.let { "$it video" },
+                                        item.where.ifEmpty { null }
+                                    ).joinToString(" · "), 12, Muted)
+                                }
+                                Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Muted)
+                            }
+                        } else items(files) { song ->
+                            val on = song.key in chosen
+                            Row(Modifier.fillMaxWidth().clickable { setAll(listOf(song.key), !on) },
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(on, null, Modifier.padding(12.dp))
+                                Column {
+                                    Label(song.title, 14)
+                                    Label(song.artist, 12, Muted)
+                                }
                             }
                         }
                     }
