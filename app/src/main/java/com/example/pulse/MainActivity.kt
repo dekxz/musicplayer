@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         loadLanguage(this)
+        loadColor(this)
         setContent { PulseTheme { Root() } }
     }
 

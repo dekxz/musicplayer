@@ -2,12 +2,13 @@ package com.example.pulse
 
 import android.util.Size
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -23,7 +24,6 @@ import androidx.compose.ui.unit.*
 import androidx.media3.common.Player
 import kotlinx.coroutines.*
 
-val Accent = Color(0xFF3DE0C5)
 val Base = Color(0xFF0B0B0F)
 val Raised = Color(0xFF1C1C24)
 val Muted = Color(0xFFB3B3B3)
@@ -33,7 +33,7 @@ fun PulseTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = darkColorScheme(
         primary = Accent, onPrimary = Color.Black, background = Base, surface = Base,
         surfaceContainer = Base, onSurface = Color.White, onSurfaceVariant = Muted,
-        secondaryContainer = Color(0xFF1F4A43)
+        secondaryContainer = shade(0.3f)
     ), content = content
 )
 
@@ -49,7 +49,7 @@ fun Art(song: Song?, modifier: Modifier) {
     }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Raised), Alignment.Center) {
         image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            ?: Icon(Icons.Default.MusicNote, null, tint = Muted)
+            ?: Icon(Icons.Rounded.MusicNote, null, tint = Muted)
     }
 }
 
@@ -60,7 +60,17 @@ fun Label(text: String, size: Int = 16, color: Color = Color.White, bold: Boolea
 
 @Composable
 fun Control(icon: ImageVector, name: String, tint: Color = Color.White, onClick: () -> Unit) =
-    IconButton(onClick) { Icon(icon, name, Modifier.size(32.dp), tint) }
+    IconButton(onClick, Modifier.clip(CircleShape)
+        .background(if (tint == Accent) Accent.copy(alpha = 0.18f) else Color.Transparent)) {
+        Icon(icon, name, Modifier.size(28.dp), tint)
+    }
+
+// Round, softly tinted button for previous and next.
+@Composable
+fun SkipButton(icon: ImageVector, name: String, onClick: () -> Unit) = FilledIconButton(
+    onClick, Modifier.size(56.dp), colors = IconButtonDefaults.filledIconButtonColors(
+        containerColor = Color.White.copy(alpha = 0.1f), contentColor = Color.White)
+) { Icon(icon, name, Modifier.size(34.dp)) }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -100,6 +110,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
     fun update(new: Map<String, List<String>>) { lists = new; savePlaylists(context, new) }
 
     var picking by remember { mutableStateOf(false) }
+    var choosingColor by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<String?>(null) }  // "" = new, else rename
     var deleting by remember { mutableStateOf<String?>(null) }
     BackHandler(tab == 2 && open != null) { open = null }
@@ -138,6 +149,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
         update(lists + (name to keys))
     }
 
+    if (choosingColor) ColorDialog { choosingColor = false }
     adding?.let { keys ->
         AddDialog(lists, keys, { adding = null }) { name ->
             change(name, (lists[name].orEmpty() + keys).distinct())
@@ -224,14 +236,14 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                 }
                 Button({ adding = selected.toList() }, Modifier.fillMaxWidth(),
                     enabled = selected.isNotEmpty()) {
-                    Icon(Icons.Default.PlaylistAdd, null)
+                    Icon(Icons.Rounded.PlaylistAdd, null)
                     Spacer(Modifier.width(8.dp))
                     Text(tr("Add to playlist", "Agregar a lista"))
                 }
                 if (inPlaylist != null) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                    Control(Icons.Default.KeyboardArrowUp, tr("Move up", "Subir")) { move(inPlaylist, -1) }
-                    Control(Icons.Default.KeyboardArrowDown, tr("Move down", "Bajar")) { move(inPlaylist, 1) }
-                    Control(Icons.Default.Delete, tr("Remove", "Quitar")) {
+                    Control(Icons.Rounded.KeyboardArrowUp, tr("Move up", "Subir")) { move(inPlaylist, -1) }
+                    Control(Icons.Rounded.KeyboardArrowDown, tr("Move down", "Bajar")) { move(inPlaylist, 1) }
+                    Control(Icons.Rounded.Delete, tr("Remove", "Quitar")) {
                         change(inPlaylist, lists[inPlaylist].orEmpty().filter { it !in selected })
                         endSelect()
                     }
@@ -239,7 +251,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
             }
             if (current != null) Column(
                 Modifier.padding(10.dp).clip(RoundedCornerShape(20.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF1F5C52), Raised)))
+                    .background(Brush.horizontalGradient(listOf(shade(0.4f), Raised)))
                     .clickable { expanded = true }
             ) {
               var progress by remember { mutableFloatStateOf(0f) }
@@ -256,14 +268,17 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                     Label(current.title, 14, bold = true)
                     Label(current.artist, 12, Muted)
                 }
-                Control(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    if (playing) tr("Pause", "Pausa") else tr("Play", "Reproducir"), onClick = ::toggle)
+                FilledIconButton(::toggle, Modifier.size(44.dp)) {
+                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (playing) tr("Pause", "Pausa") else tr("Play", "Reproducir"),
+                        Modifier.size(28.dp))
+                }
               }
               LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().height(3.dp))
             }
             NavigationBar(containerColor = Color(0xFF121218)) {
-                listOf(tr("Home", "Inicio") to Icons.Default.Home, tr("Search", "Buscar") to Icons.Default.Search,
-                    tr("Library", "Biblioteca") to Icons.Default.LibraryMusic).forEachIndexed { i, (name, icon) ->
+                listOf(tr("Home", "Inicio") to Icons.Rounded.Home, tr("Search", "Buscar") to Icons.Rounded.Search,
+                    tr("Library", "Biblioteca") to Icons.Rounded.LibraryMusic).forEachIndexed { i, (name, icon) ->
                     NavigationBarItem(tab == i, { tab = i }, { Icon(icon, name) },
                         label = { Text(name) })
                 }
@@ -271,13 +286,16 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
         }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF153A35), Base), endY = 800f))
+            .background(Brush.verticalGradient(listOf(shade(0.25f), Base), endY = 800f))
             .padding(padding)) {
             item {
                 Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         Label(listOf("Music Player", tr("Search", "Buscar"),
                             tr("Your library", "Tu biblioteca"))[tab], 30, bold = true)
+                    }
+                    IconButton({ choosingColor = true }) {
+                        Icon(Icons.Rounded.Palette, tr("Theme colour", "Color del tema"), tint = Accent)
                     }
                     TextButton({ toggleLanguage(context) }) {
                         Text(if (spanish) "English" else "Español")
@@ -286,7 +304,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                 if (tab == 1) OutlinedTextField(
                     query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     placeholder = { Text(tr("Songs, artists or albums", "Canciones, artistas o álbumes")) }, singleLine = true, shape = CircleShape,
-                    leadingIcon = { Icon(Icons.Default.Search, null) }
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) }
                 )
             }
             if (tab == 2) item {
@@ -312,28 +330,28 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                             supportingContent = {
                                 Text("${tr("Items", "Elementos")}: ${lists[name].orEmpty().size}")
                             },
-                            leadingContent = { Icon(Icons.Default.QueueMusic, null) })
+                            leadingContent = { Icon(Icons.Rounded.QueueMusic, null) })
                     }
                 } else item {
                     Column(Modifier.padding(horizontal = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Control(Icons.Default.ArrowBack, tr("Back", "Atrás")) { open = null }
+                            Control(Icons.Rounded.ArrowBack, tr("Back", "Atrás")) { open = null }
                             Box(Modifier.weight(1f)) { Label(shownName(inPlaylist), 20, bold = true) }
-                            if (inPlaylist != FAVORITES) Control(Icons.Default.Edit, tr("Rename", "Cambiar nombre")) { naming = inPlaylist }
-                            Control(Icons.Default.Delete, tr("Delete", "Eliminar")) { deleting = inPlaylist }
+                            if (inPlaylist != FAVORITES) Control(Icons.Rounded.Edit, tr("Rename", "Cambiar nombre")) { naming = inPlaylist }
+                            Control(Icons.Rounded.Delete, tr("Delete", "Eliminar")) { deleting = inPlaylist }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Button({ picking = true }, Modifier.padding(start = 8.dp)) {
                                 Text(tr("Add items", "Agregar"))
                             }
                             Spacer(Modifier.weight(1f))
-                            Control(Icons.Default.Shuffle, tr("Shuffle play", "Reproducir al azar")) {
+                            Control(Icons.Rounded.Shuffle, tr("Shuffle play", "Reproducir al azar")) {
                                 if (shown.isNotEmpty()) {
                                     player?.shuffleModeEnabled = true
                                     play(shown, shown.indices.random())
                                 }
                             }
-                            Control(Icons.Default.PlayArrow, tr("Play", "Reproducir"), Accent) {
+                            Control(Icons.Rounded.PlayArrow, tr("Play", "Reproducir"), Accent) {
                                 if (shown.isNotEmpty()) {
                                     player?.shuffleModeEnabled = false
                                     play(shown, 0)
@@ -371,11 +389,11 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
             }
             itemsIndexed(shown) { i, song ->
                 if (selecting) SongRow(song, song.key in selected,
-                    if (song.key in selected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                    if (song.key in selected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
                     tr("Select", "Seleccionar"), { mark(song.key) }) { mark(song.key) }
                 else
                 SongRow(song, song.key == current?.key,
-                    if (inPlaylist == null) Icons.Default.Add else Icons.Default.Close,
+                    if (inPlaylist == null) Icons.Rounded.Add else Icons.Rounded.Close,
                     if (inPlaylist == null) tr("Add to playlist", "Agregar a lista") else tr("Remove from playlist", "Quitar de la lista"),
                     {
                         if (inPlaylist == null) adding = listOf(song.key)
@@ -403,12 +421,12 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
 
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF1E5C52), Base)))
+            .background(Brush.verticalGradient(listOf(shade(0.4f), Base)))
             .systemBarsPadding().padding(24.dp)
     ) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Control(Icons.Default.KeyboardArrowDown, tr("Close player", "Cerrar"), onClick = close)
-            Control(Icons.Default.PlaylistAdd, tr("Add to playlist", "Agregar a lista"), onClick = add)
+            Control(Icons.Rounded.KeyboardArrowDown, tr("Close player", "Cerrar"), onClick = close)
+            Control(Icons.Rounded.PlaylistAdd, tr("Add to playlist", "Agregar a lista"), onClick = add)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
             Art(song, Modifier.aspectRatio(1f).shadow(28.dp, RoundedCornerShape(12.dp)))
@@ -418,7 +436,7 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
                 Label(song.title, 22, bold = true)
                 Label(song.artist, 16, Muted)
             }
-            Control(if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            Control(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 tr("Favorite", "Favorito"), if (liked) Accent else Color.White, like)
         }
         Slider(
@@ -434,18 +452,19 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
             Label(time(duration), 12, Muted)
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Control(Icons.Default.Shuffle, tr("Shuffle", "Aleatorio"), if (shuffle) Accent else Color.White) {
+            Control(Icons.Rounded.Shuffle, tr("Shuffle", "Aleatorio"), if (shuffle) Accent else Color.White) {
                 player.shuffleModeEnabled = !shuffle
             }
-            Control(Icons.Default.SkipPrevious, tr("Previous", "Anterior")) { player.seekToPrevious() }
-            FilledIconButton(toggle, Modifier.size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = Color.White, contentColor = Color.Black)) {
-                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+            SkipButton(Icons.Rounded.SkipPrevious, tr("Previous", "Anterior")) { player.seekToPrevious() }
+            val corner by animateDpAsState(if (playing) 24.dp else 38.dp, label = "play shape")
+            FilledIconButton(toggle, Modifier.size(76.dp).shadow(16.dp, RoundedCornerShape(corner)),
+                shape = RoundedCornerShape(corner)) {
+                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     if (playing) tr("Pause", "Pausa") else tr("Play", "Reproducir"), Modifier.size(40.dp))
             }
-            Control(Icons.Default.SkipNext, tr("Next", "Siguiente")) { player.seekToNext() }
+            SkipButton(Icons.Rounded.SkipNext, tr("Next", "Siguiente")) { player.seekToNext() }
             Control(
-                if (repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 tr("Repeat", "Repetir"), if (repeat == Player.REPEAT_MODE_OFF) Color.White else Accent
             ) { player.repeatMode = (repeat + 2) % 3 }  // off -> all -> one
         }
