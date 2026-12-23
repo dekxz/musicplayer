@@ -182,7 +182,7 @@ fun saveRecents(context: Context, keys: List<String>) {
 @Composable
 fun SongMenu(
     song: Song, close: () -> Unit, next: () -> Unit, queue: () -> Unit,
-    add: () -> Unit, remove: (() -> Unit)?, shareIt: () -> Unit, status: (() -> Unit)?, delete: () -> Unit
+    add: () -> Unit, remove: (() -> Unit)?, shareIt: () -> Unit, status: (() -> Unit)?, delete: () -> Unit, rename: () -> Unit
 ) = AlertDialog(
     onDismissRequest = close,
     title = { Label(song.title, 18) },
@@ -194,6 +194,7 @@ fun SongMenu(
                 tr("Add to playlist", "Agregar a lista") to add,
                 tr("Share", "Compartir") to shareIt,
                 status?.let { tr("WhatsApp / Status", "WhatsApp / Estados") to it },
+                tr("Rename", "Cambiar nombre") to rename,
                 tr("Delete from phone", "Eliminar del teléfono") to delete,
                 remove?.let { tr("Remove from playlist", "Quitar de la lista") to it }
             )

@@ -58,7 +58,9 @@ fun loadSongs(context: Context): List<Song> {
             "Video, " + (it.getString(2) ?: tr("phone", "teléfono")), "Videos", true, it.getLong(3)
         )
     }
-    return result.sortedByDescending { it.added }
+    val titles = loadTitles(context)
+    return result.map { it.copy(title = titles.optString(it.key, it.title)) }
+        .sortedByDescending { it.added }
 }
 
 class MainActivity : ComponentActivity() {

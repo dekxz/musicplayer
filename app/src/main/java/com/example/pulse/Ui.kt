@@ -229,6 +229,15 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
         confirmDelete.launch(IntentSenderRequest.Builder(request.intentSender).build())
     }
 
+    val rename = rememberRenamer { song, name ->
+        player?.run {
+            (0 until mediaItemCount).filter { getMediaItemAt(it).mediaId == song.key }
+                .forEach { replaceMediaItem(it, song.copy(title = name).toItem()) }
+        }
+        endSelect()
+        refresh()
+    }
+
     // Adds items right after the current one, or at the end of the queue.
     fun enqueue(keys: List<String>, next: Boolean) {
         val byKey = songs.associateBy { it.key }
@@ -256,7 +265,8 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
             list?.let { name -> { change(name, lists[name].orEmpty() - song.key); menu = null } },
             { share(context, listOf(song)); menu = null },
             if (song.isVideo) ({ shareToWhatsApp(context, song); menu = null }) else null,
-            { delete(listOf(song)); menu = null })
+            { delete(listOf(song)); menu = null },
+            { rename(song); menu = null })
     }
 
     if (showQueue && player != null) {
@@ -343,17 +353,14 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
                     TextButton({ enqueue(selected.toList(), false); endSelect() },
                         enabled = selected.isNotEmpty()) { Text(tr("Add to queue", "Agregar a la cola")) }
                 }
-                TextButton({ share(context, songs.filter { it.key in selected }) },
-                    Modifier.fillMaxWidth(), enabled = selected.isNotEmpty()) {
-                    Icon(Icons.Rounded.Share, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Share", "Compartir"))
-                }
-                TextButton({ delete(songs.filter { it.key in selected }) },
-                    Modifier.fillMaxWidth(), enabled = selected.isNotEmpty()) {
-                    Icon(Icons.Rounded.DeleteForever, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Delete from phone", "Eliminar del teléfono"))
+                // One compact row, so the bar doesn't cover the list.
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    TextButton({ share(context, songs.filter { it.key in selected }) },
+                        enabled = selected.isNotEmpty()) { Text(tr("Share", "Compartir")) }
+                    TextButton({ songs.find { it.key in selected }?.let { rename(it) } },
+                        enabled = selected.size == 1) { Text(tr("Rename", "Renombrar")) }
+                    TextButton({ delete(songs.filter { it.key in selected }) },
+                        enabled = selected.isNotEmpty()) { Text(tr("Delete", "Eliminar")) }
                 }
                 if (inPlaylist != null) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                     Control(Icons.Rounded.KeyboardArrowUp, tr("Move up", "Subir")) { move(inPlaylist, -1) }
