@@ -1,5 +1,7 @@
 package com.example.pulse
 
+import android.content.res.Configuration
+import android.content.Context
 import android.Manifest
 import android.content.*
 import android.content.pm.PackageManager
@@ -70,6 +72,14 @@ fun loadSongs(context: Context): List<Song> {
 }
 
 class MainActivity : ComponentActivity() {
+    // Keep the app's text at its normal size, whatever the phone's font size setting is.
+    // Done here so that dialogs and menus get it too.
+    override fun attachBaseContext(base: Context) {
+        val config = Configuration(base.resources.configuration)
+        config.fontScale = 1f
+        super.attachBaseContext(base.createConfigurationContext(config))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
