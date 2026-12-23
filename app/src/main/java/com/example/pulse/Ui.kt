@@ -504,6 +504,11 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
 @Composable
 fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
                toggle: () -> Unit, showList: () -> Unit, add: () -> Unit, liked: Boolean, like: () -> Unit, close: () -> Unit) {
+    var full by remember { mutableStateOf(false) }
+    if (full && song.isVideo) {
+        FullVideo(player, playing) { full = false }
+        return
+    }
     var position by remember { mutableLongStateOf(0L) }
     var drag by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(player, song.id) {
@@ -527,7 +532,7 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            CoverOrWave(song, player)
+            CoverOrWave(song, player, playing) { full = true }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

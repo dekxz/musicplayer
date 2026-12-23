@@ -101,15 +101,25 @@ private suspend fun readPeaks(context: Context, uri: Uri, update: (FloatArray) -
 }
 
 @Composable
-fun CoverOrWave(song: Song, player: Player) {
+fun CoverOrWave(song: Song, player: Player, playing: Boolean, fullScreen: () -> Unit) {
     val prefs = LocalContext.current.getSharedPreferences("pulse", 0)
     var wave by remember { mutableStateOf(prefs.getBoolean("wave", false)) }
+    var video by remember { mutableStateOf(prefs.getBoolean("video", false)) }
+    val watching = video && song.isVideo
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f, fill = false).aspectRatio(1f)) {
-            if (wave) Wave(song, player)
+            if (watching) VideoScreen(player, playing, Modifier.fillMaxSize())
+            else if (wave) Wave(song, player)
             else Art(song, Modifier.fillMaxSize().shadow(28.dp, RoundedCornerShape(12.dp)))
         }
-        TextButton({
+        if (song.isVideo) Row {
+            TextButton({
+                video = !video
+                prefs.edit().putBoolean("video", video).apply()
+            }) { Text(if (video) tr("Hide video", "Ocultar video") else tr("Watch video", "Ver video")) }
+            if (video) TextButton(fullScreen) { Text(tr("Full screen", "Pantalla completa")) }
+        }
+        if (!watching) TextButton({
             wave = !wave
             prefs.edit().putBoolean("wave", wave).apply()
         }) {
