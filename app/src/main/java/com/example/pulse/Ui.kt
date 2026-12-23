@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -23,8 +24,8 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.*
 
 val Accent = Color(0xFF3DE0C5)
-val Base = Color(0xFF121212)
-val Raised = Color(0xFF242424)
+val Base = Color(0xFF0B0B0F)
+val Raised = Color(0xFF1C1C24)
 val Muted = Color(0xFFB3B3B3)
 
 @Composable
@@ -32,7 +33,7 @@ fun PulseTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = darkColorScheme(
         primary = Accent, onPrimary = Color.Black, background = Base, surface = Base,
         surfaceContainer = Base, onSurface = Color.White, onSurfaceVariant = Muted,
-        secondaryContainer = Raised
+        secondaryContainer = Color(0xFF1F4A43)
     ), content = content
 )
 
@@ -46,7 +47,7 @@ fun Art(song: Song?, modifier: Modifier) {
             }.getOrNull() }
         }
     }
-    Box(modifier.clip(RoundedCornerShape(6.dp)).background(Raised), Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Raised), Alignment.Center) {
         image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             ?: Icon(Icons.Default.MusicNote, null, tint = Muted)
     }
@@ -65,7 +66,10 @@ fun Control(icon: ImageVector, name: String, tint: Color = Color.White, onClick:
 @Composable
 fun SongRow(song: Song, active: Boolean, icon: ImageVector, action: String,
             onAction: () -> Unit, onHold: () -> Unit = {}, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onHold).padding(16.dp, 8.dp),
+    Modifier.padding(horizontal = 10.dp, vertical = 2.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(if (active) Accent.copy(alpha = 0.12f) else Color.Transparent)
+        .combinedClickable(onClick = onClick, onLongClick = onHold).padding(8.dp),
     verticalAlignment = Alignment.CenterVertically
 ) {
     Art(song, Modifier.size(52.dp))
@@ -233,11 +237,20 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                     }
                 }
             }
-            if (current != null) Row(
-                Modifier.padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF17463F))
-                    .clickable { expanded = true }.padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            if (current != null) Column(
+                Modifier.padding(10.dp).clip(RoundedCornerShape(20.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF1F5C52), Raised)))
+                    .clickable { expanded = true }
             ) {
+              var progress by remember { mutableFloatStateOf(0f) }
+              LaunchedEffect(current.key) {
+                  while (true) {
+                      val length = player?.duration ?: 0L
+                      progress = if (length > 0) (player?.currentPosition ?: 0L).toFloat() / length else 0f
+                      delay(500)
+                  }
+              }
+              Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Art(current, Modifier.size(40.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Label(current.title, 14, bold = true)
@@ -245,8 +258,10 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                 }
                 Control(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                     if (playing) tr("Pause", "Pausa") else tr("Play", "Reproducir"), onClick = ::toggle)
+              }
+              LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().height(3.dp))
             }
-            NavigationBar {
+            NavigationBar(containerColor = Color(0xFF121218)) {
                 listOf(tr("Home", "Inicio") to Icons.Default.Home, tr("Search", "Buscar") to Icons.Default.Search,
                     tr("Library", "Biblioteca") to Icons.Default.LibraryMusic).forEachIndexed { i, (name, icon) ->
                     NavigationBarItem(tab == i, { tab = i }, { Icon(icon, name) },
@@ -255,12 +270,14 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
             }
         }
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        LazyColumn(Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF153A35), Base), endY = 800f))
+            .padding(padding)) {
             item {
                 Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         Label(listOf("Music Player", tr("Search", "Buscar"),
-                            tr("Your library", "Tu biblioteca"))[tab], 26, bold = true)
+                            tr("Your library", "Tu biblioteca"))[tab], 30, bold = true)
                     }
                     TextButton({ toggleLanguage(context) }) {
                         Text(if (spanish) "English" else "Español")
@@ -268,7 +285,8 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                 }
                 if (tab == 1) OutlinedTextField(
                     query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    placeholder = { Text(tr("Songs, artists or albums", "Canciones, artistas o álbumes")) }, singleLine = true
+                    placeholder = { Text(tr("Songs, artists or albums", "Canciones, artistas o álbumes")) }, singleLine = true, shape = CircleShape,
+                    leadingIcon = { Icon(Icons.Default.Search, null) }
                 )
             }
             if (tab == 2) item {
@@ -334,10 +352,11 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(songs.filter { !it.isVideo }.distinctBy { it.album }.take(12)) { song ->
-                        Column(Modifier.width(140.dp).clickable {
+                        Column(Modifier.width(164.dp).clip(RoundedCornerShape(18.dp))
+                            .background(Raised).clickable {
                             play(songs.filter { !it.isVideo && it.album == song.album }, 0)
-                        }) {
-                            Art(song, Modifier.size(140.dp))
+                        }.padding(10.dp)) {
+                            Art(song, Modifier.size(144.dp))
                             Label(song.album, 14, bold = true)
                             Label(song.artist, 12, Muted)
                         }
@@ -392,7 +411,7 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
             Control(Icons.Default.PlaylistAdd, tr("Add to playlist", "Agregar a lista"), onClick = add)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            Art(song, Modifier.aspectRatio(1f))
+            Art(song, Modifier.aspectRatio(1f).shadow(28.dp, RoundedCornerShape(12.dp)))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
