@@ -93,6 +93,36 @@ fun SongRow(song: Song, active: Boolean, icon: ImageVector, action: String,
     IconButton(onAction) { Icon(icon, action, tint = Muted) }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun VideoTile(song: Song, modifier: Modifier, active: Boolean, checked: Boolean?,
+              onMenu: () -> Unit, onHold: () -> Unit, onClick: () -> Unit) = Column(
+    modifier.combinedClickable(onClick = onClick,
+        onLongClick = { if (checked == null) onHold() })
+) {
+    Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+        Art(song, Modifier.fillMaxSize())
+        if (checked != null) Icon(
+            if (checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+            tr("Select", "Seleccionar"),
+            Modifier.align(Alignment.TopEnd).padding(4.dp)
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)),
+            if (checked) Accent else Color.White
+        ) else IconButton(onMenu, Modifier.align(Alignment.TopEnd).padding(2.dp).size(32.dp)
+            .background(Color.Black.copy(alpha = 0.5f), CircleShape)) {
+            Icon(Icons.Rounded.MoreVert, tr("Options", "Opciones"), Modifier.size(20.dp), Color.White)
+        }
+        if (song.duration > 0) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp)
+            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 4.dp)) {
+            val seconds = song.duration / 1000
+            Label(if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+                else "%d:%02d".format(seconds / 60, seconds % 60), 11)
+        }
+    }
+    Label(song.title, 12, if (active) Accent else Color.White)
+}
+
 @Composable
 fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -> Unit,
              askAccess: () -> Unit) {
@@ -539,7 +569,22 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
                     Text(tr("Select", "Seleccionar"))
                 }
             }
-            itemsIndexed(shown) { i, song ->
+            // Videos in the library are shown as a grid of pictures, like a gallery.
+            if (tab == 2 && filter == 1) itemsIndexed(shown.chunked(3)) { row, videos ->
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    videos.forEachIndexed { i, song ->
+                        VideoTile(song, Modifier.weight(1f), song.key == current?.key,
+                            if (selecting) song.key in selected else null,
+                            onMenu = { menu = song },
+                            onHold = { selecting = true; selected = setOf(song.key) }
+                        ) { if (selecting) mark(song.key) else play(shown, row * 3 + i) }
+                    }
+                    // Keeps the last row's tiles the same size as the others.
+                    repeat(3 - videos.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            else itemsIndexed(shown) { i, song ->
                 if (selecting) SongRow(song, song.key in selected,
                     if (song.key in selected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
                     tr("Select", "Seleccionar"), { mark(song.key) }) { mark(song.key) }

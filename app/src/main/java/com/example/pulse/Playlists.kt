@@ -171,6 +171,7 @@ fun PickerDialog(songs: List<Song>, close: () -> Unit, done: (List<String>) -> U
                             Row(Modifier.fillMaxWidth().clickable { setAll(listOf(song.key), !on) },
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(on, null, Modifier.padding(12.dp))
+                                if (song.isVideo) Art(song, Modifier.padding(end = 8.dp).size(56.dp))
                                 Column {
                                     Label(song.title, 14)
                                     Label(song.artist, 12, Muted)

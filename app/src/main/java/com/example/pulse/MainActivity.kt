@@ -24,7 +24,7 @@ data class Song(
     val id: Long, val title: String, val artist: String, val album: String,
     val isVideo: Boolean, val added: Long,
     // Where the file sits on the phone, for picking by folder.
-    val volume: String = "", val path: String = "", val fileName: String = ""
+    val volume: String = "", val path: String = "", val fileName: String = "", val duration: Long = 0L
 ) {
     val uri get() = ContentUris.withAppendedId(
         if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -54,13 +54,14 @@ fun loadSongs(context: Context): List<Song> {
     }
     context.contentResolver.query(
         VideoMedia.EXTERNAL_CONTENT_URI, arrayOf(VideoMedia._ID, VideoMedia.TITLE, VideoMedia.BUCKET_DISPLAY_NAME, VideoMedia.DATE_ADDED,
-            VideoMedia.VOLUME_NAME, VideoMedia.RELATIVE_PATH, VideoMedia.DISPLAY_NAME),
+            VideoMedia.VOLUME_NAME, VideoMedia.RELATIVE_PATH, VideoMedia.DISPLAY_NAME,
+            VideoMedia.DURATION),
         null, null, null
     )?.use {
         while (it.moveToNext()) result += Song(
             it.getLong(0), it.getString(1) ?: tr("Untitled video", "Video sin título"),
             "Video, " + (it.getString(2) ?: tr("phone", "teléfono")), "Videos", true, it.getLong(3),
-            it.getString(4) ?: "", it.getString(5) ?: "", it.getString(6) ?: ""
+            it.getString(4) ?: "", it.getString(5) ?: "", it.getString(6) ?: "", it.getLong(7)
         )
     }
     val titles = loadTitles(context)
