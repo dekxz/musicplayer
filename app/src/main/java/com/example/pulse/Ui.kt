@@ -123,6 +123,7 @@ fun VideoTile(song: Song, modifier: Modifier, active: Boolean, checked: Boolean?
     Label(song.title, 12, if (active) Accent else Color.White)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -> Unit,
              askAccess: () -> Unit) {
@@ -160,6 +161,7 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
     var recents by remember { mutableStateOf(loadRecents(context)) }
     var naming by remember { mutableStateOf<String?>(null) }  // "" = new, else rename
     var deleting by remember { mutableStateOf<String?>(null) }
+    var deletingMany by remember { mutableStateOf(false) }
     BackHandler(tab == 2 && open != null) { open = null }
 
     BackHandler(selecting) { endSelect() }
@@ -233,6 +235,20 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
             dismissButton = { TextButton({ deleting = null }) { Text(tr("Cancel", "Cancelar")) } }
         )
     }
+
+    if (deletingMany) AlertDialog(
+        onDismissRequest = { deletingMany = false },
+        title = { Text(tr("Delete playlists?", "¿Eliminar las listas?") + " (${selected.size})") },
+        text = { Text(selected.joinToString("\n") { shownName(it) } + "\n\n" +
+            tr("Your files stay on the phone.", "Los archivos siguen en el teléfono."),
+            Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            TextButton({ update(lists - selected); deletingMany = false; endSelect() }) {
+                Text(tr("Delete", "Eliminar"))
+            }
+        },
+        dismissButton = { TextButton({ deletingMany = false }) { Text(tr("Cancel", "Cancelar")) } }
+    )
 
     // Deleting files: Android asks the person to confirm before removing anything.
     var doomed by remember { mutableStateOf(emptyList<String>()) }
@@ -362,7 +378,35 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
 
     Scaffold(bottomBar = {
         Column {
-            if (selecting) Column(Modifier.background(Raised).padding(horizontal = 8.dp)) {
+            // Here "selected" holds playlist names instead of files.
+            if (selecting && tab == 2 && filter == 2 && open == null) Column(
+                Modifier.background(Raised).padding(horizontal = 8.dp)
+            ) {
+                val all = selected.containsAll(lists.keys)
+                val byKey = songs.associateBy { it.key }
+                // Everything in the picked playlists, in the order they were picked, without repeats.
+                val keys = selected.flatMap { lists[it].orEmpty() }.distinct().filter { it in byKey }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ selected = if (all) emptySet() else lists.keys.toSet() }) {
+                        Text(if (all) tr("Clear all", "Quitar todo") else tr("Select all", "Seleccionar todo"))
+                    }
+                    Box(Modifier.weight(1f)) { Label("(${selected.size})", 14, Muted) }
+                    TextButton({ endSelect() }) { Text(tr("Done", "Listo")) }
+                }
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    TextButton({ play(keys.mapNotNull { byKey[it] }, 0); endSelect() },
+                        enabled = keys.isNotEmpty()) { Text(tr("Play", "Reproducir")) }
+                    TextButton({ enqueue(keys, false); endSelect() },
+                        enabled = keys.isNotEmpty()) { Text(tr("Add to queue", "Agregar a la cola")) }
+                }
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    TextButton({ adding = keys },
+                        enabled = keys.isNotEmpty()) { Text(tr("Add to playlist", "Agregar a lista")) }
+                    TextButton({ deletingMany = true },
+                        enabled = selected.isNotEmpty()) { Text(tr("Delete", "Eliminar")) }
+                }
+            }
+            else if (selecting) Column(Modifier.background(Raised).padding(horizontal = 8.dp)) {
                 val all = shown.isNotEmpty() && shown.all { it.key in selected }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ selected = if (all) emptySet() else shown.map { it.key }.toSet() }) {
@@ -483,11 +527,18 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -
                         }
                     }
                     items(lists.keys.toList()) { name ->
-                        ListItem({ Text(shownName(name)) }, Modifier.clickable { open = name },
+                        ListItem({ Text(shownName(name)) }, Modifier.combinedClickable(
+                                onClick = { if (selecting) mark(name) else open = name },
+                                onLongClick = { if (!selecting) { selecting = true; selected = setOf(name) } }
+                            ),
                             supportingContent = {
                                 Text("${tr("Items", "Elementos")}: ${lists[name].orEmpty().size}")
                             },
-                            leadingContent = { Icon(Icons.Rounded.QueueMusic, null) })
+                            leadingContent = {
+                                Icon(if (!selecting) Icons.Rounded.QueueMusic
+                                    else if (name in selected) Icons.Rounded.CheckBox
+                                    else Icons.Rounded.CheckBoxOutlineBlank, null)
+                            })
                     }
                 } else item {
                     Column(Modifier.padding(horizontal = 8.dp)) {
