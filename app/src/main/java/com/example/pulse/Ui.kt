@@ -2,7 +2,6 @@ package com.example.pulse
 
 import android.util.Size
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -461,9 +460,8 @@ fun NowPlaying(song: Song, player: Player, tick: Int, playing: Boolean,
                 player.shuffleModeEnabled = !shuffle
             }
             SkipButton(Icons.Rounded.SkipPrevious, tr("Previous", "Anterior")) { player.seekToPrevious() }
-            val corner by animateDpAsState(if (playing) 24.dp else 38.dp, label = "play shape")
-            FilledIconButton(toggle, Modifier.size(76.dp).shadow(16.dp, RoundedCornerShape(corner)),
-                shape = RoundedCornerShape(corner)) {
+            FilledIconButton(toggle, Modifier.size(76.dp).shadow(16.dp, CircleShape),
+                shape = CircleShape) {
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     if (playing) tr("Pause", "Pausa") else tr("Play", "Reproducir"), Modifier.size(40.dp))
             }
