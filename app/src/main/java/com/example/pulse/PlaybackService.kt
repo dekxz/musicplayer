@@ -59,7 +59,7 @@ class PlaybackService : MediaSessionService() {
                 session: MediaSession, controller: MediaSession.ControllerInfo
             ): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                listOf("like", "shuffle", "repeat").forEach { commands.add(SessionCommand(it, Bundle.EMPTY)) }
+                listOf("shuffle", "repeat").forEach { commands.add(SessionCommand(it, Bundle.EMPTY)) }
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands.build()).build()
             }
@@ -72,7 +72,6 @@ class PlaybackService : MediaSessionService() {
                 when (customCommand.customAction) {
                     "shuffle" -> p.shuffleModeEnabled = !p.shuffleModeEnabled
                     "repeat" -> p.repeatMode = (p.repeatMode + 2) % 3
-                    "like" -> p.currentMediaItem?.mediaId?.let { toggleFavorite(it) }
                 }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
@@ -85,14 +84,8 @@ class PlaybackService : MediaSessionService() {
         showButtons()
     }
 
-    // Keeps the buttons right when favorites or the language change in the app.
+    // Keeps the buttons right when the language changes in the app.
     private val saved = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> showButtons() }
-
-    private fun toggleFavorite(key: String) {
-        val lists = loadPlaylists(this)
-        val old = lists[FAVORITES].orEmpty()
-        savePlaylists(this, lists + (FAVORITES to if (key in old) old - key else old + key))
-    }
 
     private fun button(action: String, label: String, icon: Int) = CommandButton.Builder()
         .setSessionCommand(SessionCommand(action, Bundle.EMPTY))
@@ -101,11 +94,7 @@ class PlaybackService : MediaSessionService() {
     private fun showButtons() {
         val current = session ?: return
         val player = current.player
-        val key = player.currentMediaItem?.mediaId
-        val liked = key != null && key in loadPlaylists(this)[FAVORITES].orEmpty()
         current.setCustomLayout(ImmutableList.of(
-            button("like", tr("Favorite", "Favorito"),
-                if (liked) R.drawable.n_liked else R.drawable.n_like),
             button("shuffle", tr("Shuffle", "Aleatorio"),
                 if (player.shuffleModeEnabled) R.drawable.n_shuffle_on else R.drawable.n_shuffle),
             button("repeat", tr("Repeat", "Repetir"), when (player.repeatMode) {
