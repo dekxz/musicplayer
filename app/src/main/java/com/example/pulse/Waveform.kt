@@ -28,9 +28,9 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlinx.coroutines.*
 
-private const val SLICE_MS = 300L   // audio covered by one bar
-private val BAR_SPACING = 8.dp     // bar plus gap
-private val BAR_WIDTH = 5.dp
+private const val SLICE_MS = 450L   // audio covered by one bar
+private val BAR_SPACING = 6.dp     // bar plus gap
+private val BAR_WIDTH = 4.dp
 
 // Decodes the whole file and keeps the loudest point of every slice.
 private suspend fun readPeaks(context: Context, uri: Uri, update: (FloatArray) -> Unit) {
