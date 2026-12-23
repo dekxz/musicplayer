@@ -114,6 +114,6 @@ class MainActivity : ComponentActivity() {
             future.addListener({ if (!future.isCancelled) player = future.get() }, mainExecutor)
             onDispose { MediaController.releaseFuture(future) }
         }
-        PulseApp(songs, player, granted) { ask.launch(permissions) }
+        PulseApp(songs, player, granted, { reload++ }) { ask.launch(permissions) }
     }
 }

@@ -1,7 +1,11 @@
 package com.example.pulse
 
 import android.util.Size
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -90,7 +94,8 @@ fun SongRow(song: Song, active: Boolean, icon: ImageVector, action: String,
 }
 
 @Composable
-fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: () -> Unit) {
+fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, refresh: () -> Unit,
+             askAccess: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
@@ -199,6 +204,31 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
         )
     }
 
+    // Deleting files: Android asks the person to confirm before removing anything.
+    var doomed by remember { mutableStateOf(emptyList<String>()) }
+    val confirmDelete = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            player?.run {
+                (mediaItemCount - 1 downTo 0).filter { getMediaItemAt(it).mediaId in doomed }
+                    .forEach { removeMediaItem(it) }
+            }
+            update(lists.mapValues { entry -> entry.value.filter { it !in doomed } })
+            recents = recents.filter { it !in doomed }
+            saveRecents(context, recents)
+            endSelect()
+            refresh()
+        }
+        doomed = emptyList()
+    }
+    fun delete(items: List<Song>) {
+        if (items.isEmpty()) return
+        doomed = items.map { it.key }
+        val request = MediaStore.createDeleteRequest(context.contentResolver, items.map { it.uri })
+        confirmDelete.launch(IntentSenderRequest.Builder(request.intentSender).build())
+    }
+
     // Adds items right after the current one, or at the end of the queue.
     fun enqueue(keys: List<String>, next: Boolean) {
         val byKey = songs.associateBy { it.key }
@@ -225,7 +255,8 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
             { adding = listOf(song.key); menu = null },
             list?.let { name -> { change(name, lists[name].orEmpty() - song.key); menu = null } },
             { share(context, listOf(song)); menu = null },
-            if (song.isVideo) ({ shareToWhatsApp(context, song); menu = null }) else null)
+            if (song.isVideo) ({ shareToWhatsApp(context, song); menu = null }) else null,
+            { delete(listOf(song)); menu = null })
     }
 
     if (showQueue && player != null) {
@@ -317,6 +348,12 @@ fun PulseApp(songs: List<Song>, player: Player?, granted: Boolean, askAccess: ()
                     Icon(Icons.Rounded.Share, null)
                     Spacer(Modifier.width(8.dp))
                     Text(tr("Share", "Compartir"))
+                }
+                TextButton({ delete(songs.filter { it.key in selected }) },
+                    Modifier.fillMaxWidth(), enabled = selected.isNotEmpty()) {
+                    Icon(Icons.Rounded.DeleteForever, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Delete from phone", "Eliminar del teléfono"))
                 }
                 if (inPlaylist != null) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                     Control(Icons.Rounded.KeyboardArrowUp, tr("Move up", "Subir")) { move(inPlaylist, -1) }
