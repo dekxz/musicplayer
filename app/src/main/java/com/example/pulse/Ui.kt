@@ -30,7 +30,7 @@ val Muted = Color(0xFFB3B3B3)
 @Composable
 fun PulseTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = darkColorScheme(
-        primary = Accent, onPrimary = Color.Black, background = Base, surface = Base,
+        primary = Accent, onPrimary = if (Accent.luminance() > 0.25f) Color.Black else Color.White, background = Base, surface = Base,
         surfaceContainer = Base, onSurface = Color.White, onSurfaceVariant = Muted,
         secondaryContainer = shade(0.3f)
     ), content = content

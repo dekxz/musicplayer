@@ -38,7 +38,9 @@ fun ColorDialog(close: () -> Unit) {
         tr("Emerald", "Esmeralda") to Color(0xFF34D399), tr("Lime", "Lima") to Color(0xFFA3E635),
         tr("Cyan", "Cian") to Color(0xFF22D3EE), tr("Indigo", "Índigo") to Color(0xFF818CF8),
         tr("Magenta", "Magenta") to Color(0xFFE879F9), tr("Coral", "Coral") to Color(0xFFFF8A75),
-        tr("Amber", "Ámbar") to Color(0xFFFBBF24), tr("Silver", "Plata") to Color(0xFFCBD5E1)
+        tr("Amber", "Ámbar") to Color(0xFFFBBF24), tr("Silver", "Plata") to Color(0xFFCBD5E1),
+        tr("Royal blue", "Azul rey") to Color(0xFF2563EB), tr("Cobalt", "Cobalto") to Color(0xFF1D4ED8),
+        tr("Ocean blue", "Azul océano") to Color(0xFF0369A1), tr("Steel blue", "Azul acero") to Color(0xFF3B6EA8)
     )
     AlertDialog(
         onDismissRequest = close,
